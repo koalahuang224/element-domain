@@ -427,7 +427,11 @@ button.danger:hover,button.danger:focus-visible{background:linear-gradient(160de
 .onlineDivider:before,.onlineDivider:after{content:"";flex:1;height:1px;background:#325066}
 #onlineStatus{font-size:12px;color:#ffd296;min-height:1.2em;line-height:1.45}
 .roomCodeBox{text-align:center;padding:14px;margin:10px 0;border-radius:14px;background:#081829;border:1.5px dashed #69e2cf;letter-spacing:.28em;font-size:clamp(26px,4vw,38px);font-weight:900;color:#9efce9;font-family:ui-monospace,Consolas,monospace}
-.roomLink{font-size:12px;word-break:break-all;padding:8px 10px;border-radius:9px;background:#071422;border:1px solid #2e4b62;color:#a9d2e6;margin:6px 0}
+.roomLink{width:100%;font-size:12px;padding:9px 11px;border-radius:9px;background:#071422;border:1px solid #2e4b62;color:#a9d2e6;margin:6px 0;font-family:ui-monospace,Consolas,monospace}
+.roomLink:focus{outline:2px solid var(--a);border-color:var(--a)}
+.inviteField{display:grid;gap:6px;margin:10px 0;font-size:13px;color:#b8d1e2;font-weight:600}
+.inviteField input{font:inherit;width:100%;padding:.58em .8em;border-radius:9px;border:1px solid #3e5e74;background:#0c2033;color:var(--ink);font-size:15px}
+.inviteField input:focus{outline:2px solid var(--a);border-color:var(--a)}
 .netDot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#5df2b5;box-shadow:0 0 8px #5df2b5;margin-right:6px;vertical-align:middle}
 .netDot.off{background:#ff7474;box-shadow:0 0 8px #ff7474}
 @media(max-width:860px),(orientation:portrait){
@@ -7834,13 +7838,15 @@ function getMyNick(fallback){
  if(v){try{localStorage.setItem(nickStorage,v)}catch{}}
  return v||fallback
 }
+const PUBLIC_GAME_URL='https://koalahuang224.github.io/element-domain/'
 function roomInviteUrl(code){
  try{
-  const u=new URL(location.href)
+  const base=(location.protocol==='http:'||location.protocol==='https:')?location.href:PUBLIC_GAME_URL
+  const u=new URL(base)
   u.searchParams.set('room',code)
   u.hash=''
   return u.toString()
- }catch{return location.href.split('?')[0]+'?room='+code}
+ }catch{return PUBLIC_GAME_URL+'?room='+code}
 }
 function publicState(game){
  return {
@@ -8001,6 +8007,10 @@ function handleNetMessage(msg){
    return
   }
  }else if(netRole==='guest'){
+  if(msg.type==='host_ready'){
+   if(atHome&&netRole==='guest')sendNet({type:'hello',name:onlineNames[1]||'橙方玩家'})
+   return
+  }
   if(msg.type==='sync'&&msg.state){
    const wasHome=atHome
    mode='online'
@@ -8069,12 +8079,31 @@ function bindConn(conn){
 }
 function showWaitingRoom(code){
  const url=roomInviteUrl(code)
+ const canShare=typeof navigator.share==='function'
  show(closeBtn('等待對手加入房間')+
-  '<p>把下方 <strong>6 碼房號</strong> 或 <strong>邀請連結</strong> 傳給朋友，對方加入後將自動開戰！（你執<span class="t0">藍方</span>）</p>'+
+  '<p>把下方 <strong>6 碼房號</strong> 或 <strong>邀請連結</strong> 傳給朋友，對方點開加入後將自動開戰！（你執<span class="t0">藍方</span>）</p>'+
   '<div class="roomCodeBox">'+escapeHtml(code)+'</div>'+
-  '<div class="roomLink">'+escapeHtml(url)+'</div>'+
-  '<p class="tiny" id="waitNote"><span class="thinking">等待對手連線中</span></p>'+
-  '<div class="dialogActions"><button type="button" data-copy-code>📋 複製房號</button><button type="button" class="major" data-copy-link>🔗 複製邀請連結</button><button type="button" data-cancel-room>取消房間</button></div>')
+  '<input class="roomLink" id="inviteUrlBox" type="text" readonly value="'+escapeHtml(url)+'" aria-label="邀請連結">'+
+  '<p class="tiny" id="waitNote"><span class="thinking">等待對手連線中（傳送連結時請勿關閉此分頁）</span></p>'+
+  '<div class="dialogActions"><button type="button" data-copy-code>📋 複製房號</button><button type="button" class="major" data-copy-link>🔗 複製邀請連結</button>'+(canShare?'<button type="button" data-share-link>📤 分享連結</button>':'')+'<button type="button" data-cancel-room>取消房間</button></div>')
+ const box=$('inviteUrlBox')
+ if(box)box.onclick=()=>box.select()
+}
+function showInviteJoinModal(code){
+ const nick=($('nickInput')?.value||'').trim()
+ show(closeBtn('受邀加入線上 2 人 PK')+
+  '<p>朋友邀請你進入房間對戰！（你將執<span class="t1">橙方</span>）</p>'+
+  '<div class="roomCodeBox">'+escapeHtml(code)+'</div>'+
+  '<label class="inviteField">你的暱稱<input id="modalNickInput" type="text" maxlength="12" placeholder="輸入暱稱（選填）" value="'+escapeHtml(nick)+'"></label>'+
+  '<p class="tiny" id="joinModalStatus" role="status" aria-live="polite" style="color:#ffd296;min-height:1.3em"></p>'+
+  '<div class="dialogActions"><button type="button" data-close>稍後</button><button type="button" class="major" data-join-invite>🚀 立即加入對戰</button></div>')
+ const inp=$('modalNickInput')
+ if(inp)inp.addEventListener('keydown',ev=>{if(ev.key==='Enter'){ev.preventDefault();$('modal').querySelector('[data-join-invite]')?.click()}})
+}
+function updateJoinFeedback(msg){
+ setOnlineStatus(msg)
+ const m=$('joinModalStatus')
+ if(m)m.textContent=msg||''
 }
 async function hostOnlineRoom(){
  disconnectOnline(false)
@@ -8093,9 +8122,19 @@ async function hostOnlineRoom(){
    setOnlineStatus('')
    showWaitingRoom(roomCode)
   })
+  peer.on('disconnected',()=>{
+   if(netPeer===peer&&!peer.destroyed){
+    const w=$('waitNote')
+    if(w)w.textContent='信令暫時中斷，正在自動重連…'
+    setTimeout(()=>{if(netPeer===peer&&!peer.destroyed&&peer.disconnected)try{peer.reconnect()}catch{}},800)
+   }
+  })
   peer.on('connection',conn=>{
    if(netConn&&netConn.open){conn.close();return}
    bindConn(conn)
+   conn.on('open',()=>{
+    sendNet({type:'host_ready'})
+   })
   })
   peer.on('error',err=>{
    console.error('Host peer error:',err)
@@ -8114,18 +8153,20 @@ async function hostOnlineRoom(){
   disconnectOnline(false)
  }
 }
-async function joinOnlineRoom(){
- const code=cleanRoomCode($('roomInput')?.value)
+async function joinOnlineRoom(overrideCode){
+ const rawCode=typeof overrideCode==='string'?overrideCode:$('roomInput')?.value
+ const code=cleanRoomCode(rawCode)
  if(code.length<4){
-  setOnlineStatus('請輸入有效的 6 碼房號。')
+  updateJoinFeedback('請輸入有效的 6 碼房號。')
   $('roomInput')?.focus()
   return
  }
+ if($('roomInput'))$('roomInput').value=code
  disconnectOnline(false)
- setOnlineStatus('正在連線至房間 '+code+' …')
+ updateJoinFeedback('正在連線至配對伺服器…')
  let PeerCtor
  try{PeerCtor=await ensurePeerJS()}
- catch(err){setOnlineStatus(err.message);return}
+ catch(err){updateJoinFeedback(err.message);return}
  netRole='guest';myTeam=1;roomCode=code
  const guestNick=getMyNick('橙方玩家')
  onlineNames=['藍方玩家',guestNick]
@@ -8134,18 +8175,19 @@ async function joinOnlineRoom(){
   netPeer=peer
   onlineConnectTimer=setTimeout(()=>{
    if(!onlineConnected){
-    setOnlineStatus('找不到房間 '+code+' 或連線逾時，請確認房號與房主狀態。')
+    updateJoinFeedback('找不到房間 '+code+' 或連線逾時，請確認房主仍在等待室後重試。')
     disconnectOnline(false)
    }
-  },15000)
+  },20000)
   peer.on('open',()=>{
+   updateJoinFeedback('已連線配對伺服器，正在尋找房間 '+code+' …')
    const conn=peer.connect(PEER_PREFIX+code,{reliable:true})
    bindConn(conn)
    conn.on('open',()=>{
     if(onlineConnectTimer){clearTimeout(onlineConnectTimer);onlineConnectTimer=null}
     onlineConnected=true
     startHeartbeat()
-    setOnlineStatus('已連上房間 '+code+'，正在同步開局…')
+    updateJoinFeedback('已連上房間 '+code+'，正在同步開局…')
     sendNet({type:'hello',name:guestNick})
    })
   })
@@ -8154,12 +8196,12 @@ async function joinOnlineRoom(){
    if(onlineConnectTimer){clearTimeout(onlineConnectTimer);onlineConnectTimer=null}
    if(atHome){
     const hint=err?.type==='peer-unavailable'?'找不到房間 '+code+'，請確認房號是否正確或房主仍在等待室。':'連線失敗（'+(err?.type||'網路錯誤')+'），請重試。'
-    setOnlineStatus(hint)
+    updateJoinFeedback(hint)
     disconnectOnline(false)
    }
   })
  }catch(err){
-  setOnlineStatus('加入房間失敗：'+(err?.message||err))
+  updateJoinFeedback('加入房間失敗：'+(err?.message||err))
   disconnectOnline(false)
  }
 }
@@ -8607,12 +8649,41 @@ modal.oncancel=()=>{
  backToDock()
 }
 modal.addEventListener('close',()=>queueComputer())
-document.addEventListener('visibilitychange',()=>queueComputer())
+document.addEventListener('visibilitychange',()=>{
+ queueComputer()
+ if(!document.hidden&&netPeer&&!netPeer.destroyed&&netPeer.disconnected){
+  try{netPeer.reconnect()}catch{}
+ }
+})
+function fallbackCopyInModal(text){
+ const ta=document.createElement('textarea')
+ ta.value=text
+ ta.setAttribute('readonly','')
+ ta.style.cssText='position:fixed;left:-9999px;top:0;opacity:0'
+ const host=modal.open?modal:document.body
+ host.appendChild(ta)
+ ta.focus()
+ ta.select()
+ ta.setSelectionRange(0,text.length)
+ let ok=false
+ try{ok=document.execCommand('copy')}catch{}
+ ta.remove()
+ return ok
+}
 function copyText(text,btn,okLabel){
- const done=()=>{const orig=btn.textContent;btn.textContent=okLabel;setTimeout(()=>{if(btn.isConnected)btn.textContent=orig},1600)}
- if(navigator.clipboard?.writeText){
-  navigator.clipboard.writeText(text).then(done).catch(()=>{prompt('請複製下方內容：',text)})
- }else{prompt('請複製下方內容：',text)}
+ const done=()=>{const orig=btn.textContent;btn.textContent=okLabel;setTimeout(()=>{if(btn.isConnected)btn.textContent=orig},1800)}
+ if(navigator.clipboard&&typeof navigator.clipboard.writeText==='function'&&window.isSecureContext){
+  navigator.clipboard.writeText(text).then(done).catch(()=>{
+   if(fallbackCopyInModal(text))done()
+   else{const box=$('inviteUrlBox');if(box){box.focus();box.select()}else prompt('請複製下方內容：',text)}
+  })
+ }else if(fallbackCopyInModal(text)){
+  done()
+ }else{
+  const box=$('inviteUrlBox')
+  if(box){box.focus();box.select()}
+  else prompt('請複製下方內容：',text)
+ }
 }
 modal.onclick=ev=>{
  const b=ev.target.closest('button')
@@ -8624,6 +8695,17 @@ modal.onclick=ev=>{
  else if(b.hasAttribute('data-cancel-room')){disconnectOnline(false);backToDock();modal.close();setOnlineStatus('已取消等待房間。')}
  else if(b.hasAttribute('data-copy-code')){copyText(roomCode,b,'✅ 已複製房號')}
  else if(b.hasAttribute('data-copy-link')){copyText(roomInviteUrl(roomCode),b,'✅ 已複製連結')}
+ else if(b.hasAttribute('data-share-link')){
+  const url=roomInviteUrl(roomCode)
+  if(navigator.share){
+   navigator.share({title:'元素爭域 · 線上 2 人 PK',text:'來跟我玩《元素爭域》六階元素暗棋！房號：'+roomCode,url}).catch(()=>{})
+  }else copyText(url,b,'✅ 已複製連結')
+ }
+ else if(b.hasAttribute('data-join-invite')){
+  const nick=$('modalNickInput')?.value
+  if(nick!==undefined&&$('nickInput'))$('nickInput').value=nick
+  joinOnlineRoom($('roomInput')?.value)
+ }
  else if(b.hasAttribute('data-replace')&&atHome){modal.close();newMatch()}
  else if(b.hasAttribute('data-home')){modal.close();showHome()}
  else if(b.hasAttribute('data-home-leave')){modal.close();showHome()}
@@ -8701,8 +8783,8 @@ try{
  if(inviteRoom.length>=4){
   setMode('online')
   $('roomInput').value=inviteRoom
-  setOnlineStatus('已偵測邀請房號 '+inviteRoom+'，輸入暱稱後點擊「加入房間」即可開戰！')
-  $('joinBtn').focus({preventScroll:true})
+  setOnlineStatus('已偵測邀請房號 '+inviteRoom+'，點擊「加入房間」即可開戰！')
+  showInviteJoinModal(inviteRoom)
  }
 }catch{}
 
